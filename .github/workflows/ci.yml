@@ -1,0 +1,54 @@
+# Simulations and host tests on every push and pull request. The Gowin build is
+# not run here: its download needs a Gowin login, so release bitstreams are built
+# locally (see "Releases" in README.md).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Model and client
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pyserial
+      - run: make test
+
+  sim:
+    name: Simulation (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: core, 1 lane
+            run: make vectors && sim/run_core.sh 1 1000
+          - name: core, 2 lanes
+            run: make vectors && sim/run_core.sh 2 1000
+          - name: core, 2 lanes, block RAM delays
+            run: make vectors && sim/run_core.sh 2 5
+          - name: 5-10 digit windows
+            run: python3 sim/run_long.py
+          - name: UART top level
+            run: make sim-top
+    steps:
+      - uses: actions/checkout@v7
+      # iverilog from OSS CAD Suite, the same toolchain as local development
+      - uses: YosysHQ/setup-oss-cad-suite@v4
+      # after OSS CAD Suite so this Python comes first on PATH
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: iverilog -V | head -1
+      - run: ${{ matrix.run }}

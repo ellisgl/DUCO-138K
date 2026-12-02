@@ -32,7 +32,10 @@ TIMESTAMP := gawk 'BEGIN { t0 = systime() } { e = systime() - t0; \
 GW_ENV := LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libfreetype.so.6 LD_LIBRARY_PATH=$(GOWIN_HOME)/IDE/lib
 RTL := $(addprefix ../rtl/,vdelay.v sha1_stage.v bin2bcd.v sha1_front.v sha1_lane.v duco_core.v)
 
-.PHONY: vectors test sim sim-top cfg syn build build-50 build-100 build-125 load
+.PHONY: vectors test sim sim-top cfg syn build build-50 build-100 build-125 timing load
+# Pass/fail check of the last place-and-route timing report.
+timing:
+	python3 scripts/check_timing.py impl/pnr/duco_tr_content.html
 vectors:
 	python3 host/gen_vectors.py sim/vectors
 test:
