@@ -15,6 +15,31 @@ lighter option. The core stops switching between jobs. The client stops after
 three missed solvable jobs in a row (a sign of overheating) and on jobs above the
 board's digit limit.
 
+## Pool rules: read before mining
+
+This is an **unofficial miner**, and FPGA mining is not something Duino-Coin
+documents or endorses. Mining with it is at your own risk; ask the Duino-Coin team
+first if you care about your account.
+
+- **Unofficial miners can get you banned.** The official
+  [README](https://github.com/revoxhere/duino-coin) says: "using outdated and/or
+  unofficial miners may produce warnings or a ban."
+- **The Kolka system balances rewards.** Each extra worker on an account earns less
+  than the previous one: 80% of the previous PC worker, per the
+  [FAQ](https://github.com/revoxhere/duino-coin/wiki/FAQ).
+- **Fast hardware gets high difficulty.** The FAQ says Kolka gives GPU miners "an
+  enormously high difficulty". In our runs the pool started at 1 million, then
+  raised it to about 12.5 million at 100 MH/s and about 24.5 million at 200 MH/s.
+  More hashrate does not necessarily mean more DUCO.
+- **Difficulty tiers** (`--diff`): `LOW`, `MEDIUM` (default), `NET`. `EXTREME` exists
+  but is "not used anywhere officially". The pool adjusts the difficulty anyway.
+- **Don't evade the assigned difficulty.** Reconnecting resets the difficulty to the
+  starting level, so a miner that fails jobs and reconnects can look like it is
+  dodging hard work. This client therefore stops instead of reconnecting when a job
+  is beyond the board's digit limit, or after three missed jobs in a row.
+- **Identify honestly.** The client reports itself as `Tang138K FPGA 1.0`, not as an
+  official miner.
+
 ## Account: `duco.conf`
 
 `run_miner.sh` reads your Duino-Coin account from `duco.conf` in the project root.
