@@ -6,8 +6,8 @@ find `n` in `0..100*diff` with `SHA1(last_hash + decimal(n)) == expected_hash`.
 
 Default build: 2 lanes at 125 MHz, one nonce per clock per lane: 250.3 MH/s measured.
 Nonces up to 10 digits (difficulty below 100 million). 59.1k registers (43%), 55% CLS,
-no block RAM. Fmax 125.49 MHz: almost no timing margin. `PLL_ODIV=10` gives 100 MHz
-(200 MH/s, also tested, about 54.8k registers before the lane input registers).
+no block RAM. Fmax 125.49 MHz: almost no timing margin. `MHZ=100` gives 200 MH/s and
+`MHZ=50` gives 100 MH/s; both are tested too (see [Releases](#releases)).
 
 **Cooling:** this switches more registers than 138k-miner, which got very hot at
 100 MHz without a heatsink. Don't mine for long uncooled; `make build LANES=1` is the
@@ -55,6 +55,36 @@ DUCO_KEY=None
 Without the file, set `DUCO_USER` (and `DUCO_KEY`) in the environment instead.
 The key is passed to the client through the environment, not the command line,
 so it does not show up in `ps`.
+
+## Releases
+
+Each [GitHub release](https://github.com/ellisgl/DUCO-138K/releases) has ready-built
+bitstreams (2 lanes, 10 digits) with a `SHA256SUMS` file:
+
+| File | Clock | Hashrate | Fmax | Setup slack |
+|---|---|---|---|---|
+| `duco_2lane_50mhz_10digit.fs` | 50 MHz | 100.0 MH/s | 84.84 MHz | +8.213 ns |
+| `duco_2lane_100mhz_10digit.fs` | 100 MHz | 200.3 MH/s | 100.59 MHz | +0.059 ns |
+| `duco_2lane_125mhz_10digit.fs` | 125 MHz | 250.2 MH/s | 125.49 MHz | +0.031 ns |
+
+Start with 50 MHz if the board has no cooling. Load one into SRAM, without flashing it:
+
+```sh
+sha256sum -c SHA256SUMS
+openFPGALoader -b tangconsole duco_2lane_50mhz_10digit.fs
+python3 host/duco_miner.py /dev/ttyUSB1 --selftest
+```
+
+CI only runs the simulations and host tests, because the Gowin toolchain needs a
+login to download. Release bitstreams are therefore built locally from the tagged
+commit (`make build MHZ=50|100|125`). Each one must meet timing (`make timing`) and
+pass `--selftest` and `--bench` on a board before it is attached:
+
+```sh
+git tag -a vX.Y.Z -m "DUCO-138K vX.Y.Z" && git push origin vX.Y.Z
+sha256sum duco_2lane_*mhz_10digit.fs > SHA256SUMS
+gh release create vX.Y.Z duco_2lane_*mhz_10digit.fs SHA256SUMS --notes-file notes.md
+```
 
 ## Usage
 
