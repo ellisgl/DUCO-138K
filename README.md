@@ -1,0 +1,122 @@
+# DUCO-138K
+
+Fully unrolled Duino-Coin (DUCO-S1) miner for the Sipeed Tang Console 138K
+(GW5AST-138, device version B). DUCO-S1 is a **single** SHA-1:
+find `n` in `0..100*diff` with `SHA1(last_hash + decimal(n)) == expected_hash`.
+
+Default build: 2 lanes at 125 MHz, one nonce per clock per lane: 250.3 MH/s measured.
+Nonces up to 10 digits (difficulty below 100 million). 59.1k registers (43%), 55% CLS,
+no block RAM. Fmax 125.49 MHz: almost no timing margin. `PLL_ODIV=10` gives 100 MHz
+(200 MH/s, also tested, about 54.8k registers before the lane input registers).
+
+**Cooling:** this switches more registers than 138k-miner, which got very hot at
+100 MHz without a heatsink. Don't mine for long uncooled; `make build LANES=1` is the
+lighter option. The core stops switching between jobs. The client stops after
+three missed solvable jobs in a row (a sign of overheating) and on jobs above the
+board's digit limit.
+
+## Account: `duco.conf`
+
+`run_miner.sh` reads your Duino-Coin account from `duco.conf` in the project root.
+It is git-ignored; keep it readable only by you (`chmod 600 duco.conf`).
+
+```sh
+# Duino-Coin account
+DUCO_USER=your_username
+# Only if you set a mining key on your wallet; otherwise leave as None.
+DUCO_KEY=None
+```
+
+Without the file, set `DUCO_USER` (and `DUCO_KEY`) in the environment instead.
+The key is passed to the client through the environment, not the command line,
+so it does not show up in `ps`.
+
+## Usage
+
+```sh
+make test sim sim-top         # client, core sim (incl. 5-10 digit windows), UART sim
+make build                    # default: 2 lanes, 10 digits, 125 MHz
+make build MHZ=100            # or make build-100 / build-125 / build-50
+make load                     # latest build to SRAM; LOADARGS="--busdev-num 1:79" picks a board
+make load FS=build/duco_2lane_100mhz_10digit.fs   # a saved bitstream
+python3 host/duco_miner.py /dev/ttyUSB1 --selftest   # or --bench
+./run_miner.sh /dev/ttyUSB1 --diff MEDIUM            # account from duco.conf
+```
+
+Build options: `MHZ` = 50, 100 or 125 (sets the PLL divider and the timing
+constraint), `LANES` = 1 or 2, `DIGITS` = 9 or 10. A successful build is also saved
+as `build/duco_<LANES>lane_<MHZ>mhz_<DIGITS>digit.fs`; an older file with that name
+is kept, renamed with its date. Check the timing report before loading: the 100 and
+125 MHz builds have almost no margin.
+
+Build logs (`build/gowin.log`) have the wall-clock time and the time since the build
+started on every line. `make build` deletes the old bitstream first, so a failed
+build never leaves a stale one for `make load`.
+
+## Mining flow
+
+The pool hands out one job at a time; the FPGA searches every nonce in order and
+the host checks each candidate in software before submitting it.
+
+```mermaid
+flowchart TD
+  conf(["duco.conf → DUCO_USER, DUCO_KEY"]):::calc
+  pool["GET server.duinocoin.com/getPool → node ip:port"]:::net
+  conn["TCP connect ← server version"]:::net
+  req["→ JOB,user,diff,key"]:::pool
+  job["← last_hash, expected_hash, difficulty"]:::pool
+  lim{"100 × diff < 10^digits ?"}:::dec
+  stop(["stop: job beyond the board's digit limit"]):::err
+  send["→ FPGA 'J' + last_hash + a76 target<br/>(a76 = rotl2(H4 − IV4) of expected_hash)"]:::calc
+  pre["FPGA: rounds 0–9 once per job"]:::hw
+  len["for digit count 1..10:<br/>constant schedule C, then every nonce of that length"]:::hw
+  hash["2 lanes × 1 nonce/clock<br/>SHA-1 rounds 10–75, compare a76"]:::hw
+  cand["← 'N' + nonce + lane mask (32-bit match)"]:::hw
+  done["← 'D' (all nonces below 10^digits tried)"]:::hw
+  verify{"host: SHA1(last_hash + nonce) == expected_hash ?"}:::dec
+  fp(["false 32-bit match — keep waiting"]):::muted
+  abort["→ FPGA 'X' (stop hashing)"]:::calc
+  submit["→ nonce,hashrate,Tang138K FPGA 1.0,rig"]:::pool
+  fb{"← GOOD / BLOCK / BAD"}:::dec
+  ok(["accepted"]):::win
+  bad(["rejected (logged)"]):::muted
+  miss["FPGA ERROR: missed a solvable job<br/>(3 in a row → stop)"]:::err
+
+  conf --> pool --> conn --> req --> job --> lim
+  lim -->|no| stop
+  lim -->|yes| send --> pre --> len --> hash
+  hash -->|candidate| cand --> verify
+  hash -->|range exhausted| done --> miss --> conn
+  verify -->|no| fp --> hash
+  verify -->|yes| abort --> submit --> fb
+  fb -->|GOOD / BLOCK| ok --> req
+  fb -->|BAD| bad --> req
+
+  classDef net fill:#eef2ff,stroke:#6366f1,color:#1e1b4b;
+  classDef pool fill:#e0f2fe,stroke:#0284c7,color:#082f49;
+  classDef calc fill:#eef2f7,stroke:#64748b,color:#0f172a;
+  classDef hw fill:#ccfbf1,stroke:#0d9488,color:#042f2e;
+  classDef dec fill:#ffffff,stroke:#334155,color:#0f172a;
+  classDef win fill:#dcfce7,stroke:#16a34a,color:#052e16;
+  classDef err fill:#fee2e2,stroke:#dc2626,color:#450a0a;
+  classDef muted fill:#e2e8f0,stroke:#94a3b8,color:#334155;
+```
+
+## Design
+
+- Rounds 0-9 depend only on `last_hash`: run once per job by a sequential unit.
+- The schedule is linear over XOR, so `W = V ^ C`. `C` (text, padding, length) is
+  computed once per digit count; only `V` (the digit nibbles) is pipelined.
+- Look-ahead rounds: one 32-bit carry chain per register.
+- Early exit: `H4 = IV4 + rotl30(a76)`, so rounds 76-79 are not built. Hits match
+  32 bits; the host checks the full digest.
+- `n` is converted to decimal by a 34-stage double-dabble pipeline. The core walks
+  digit counts 1..10, so one job covers every nonce below 10^10, in order.
+- Shared schedule (AsicBoost idea): the two lanes' nonces differ only in bit 0 of the
+  last digit, so their schedules differ by a constant. One `V` pipeline feeds both
+  lanes, and each lane has its own `C`. `LANES` must be 1 or 2.
+- `syn_preserve` on the stage registers stops synthesis retiming the final rounds
+  into two adders per clock.
+
+UART (115200 8N1) protocol: see `rtl/duco_top.v`. The job ack reports lanes and digits;
+the client also works with bitstreams from before the 10-digit core.

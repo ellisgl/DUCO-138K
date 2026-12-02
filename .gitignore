@@ -1,0 +1,10 @@
+impl/
+build/
+sim/*.vvp
+sim/vectors/
+__pycache__/
+logs/
+*.conf
+*.vcd
+*.fst
+.venv/

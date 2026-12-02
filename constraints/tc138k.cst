@@ -1,0 +1,19 @@
+// Tang Console 138K (GW5AST-LV138PG484A) - pins taken from BE6502-TC138K
+IO_LOC "sys_clk" V22;
+IO_PORT "sys_clk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=OFF;
+IO_LOC "key_user_n" AB13;
+IO_PORT "key_user_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
+// LEDs (active low)
+IO_LOC "leds_n[0]" G11;
+IO_PORT "leds_n[0]" IO_TYPE=LVCMOS33 DRIVE=4 PULL_MODE=NONE BANK_VCCIO=3.3;
+IO_LOC "leds_n[1]" U12;
+IO_PORT "leds_n[1]" IO_TYPE=LVCMOS33 DRIVE=4 PULL_MODE=NONE BANK_VCCIO=3.3;
+// UART via the onboard Sipeed USB Debugger (2nd channel, /dev/ttyUSB1 on Linux;
+// the 1st channel is JTAG). Pins as used by 486tang and tang-console-ae350.
+IO_LOC "uartTx" U15;
+IO_PORT "uartTx" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC "uartRx" V14;
+IO_PORT "uartRx" IO_TYPE=LVCMOS33 PULL_MODE=UP BANK_VCCIO=3.3;
+// Alternative: PMOD0 with an external 3.3 V USB-serial adapter
+// IO_LOC "uartTx" C22;
+// IO_LOC "uartRx" B22;
