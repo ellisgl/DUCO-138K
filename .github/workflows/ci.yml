@@ -46,6 +46,9 @@ jobs:
       - uses: actions/checkout@v7
       # iverilog from OSS CAD Suite, the same toolchain as local development
       - uses: YosysHQ/setup-oss-cad-suite@v4
+        with:
+          # authenticated: the anonymous API limit is shared per runner IP
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       # after OSS CAD Suite so this Python comes first on PATH
       - uses: actions/setup-python@v7
         with:
