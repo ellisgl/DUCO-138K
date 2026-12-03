@@ -47,6 +47,9 @@ jobs:
       # iverilog from OSS CAD Suite, the same toolchain as local development
       - uses: YosysHQ/setup-oss-cad-suite@v4
         with:
+          # pinned: the newest nightly can lack the linux-x64 build
+          # (2026-12-03 shipped arm64 only)
+          version: "2026-12-02"
           # authenticated: the anonymous API limit is shared per runner IP
           github-token: ${{ secrets.GITHUB_TOKEN }}
       # after OSS CAD Suite so this Python comes first on PATH
