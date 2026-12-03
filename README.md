@@ -59,13 +59,13 @@ so it does not show up in `ps`.
 ## Releases
 
 Each [GitHub release](https://github.com/ellisgl/DUCO-138K/releases) has ready-built
-bitstreams (2 lanes, 10 digits) with a `SHA256SUMS` file:
+bitstreams (2 lanes, 10 digits) with a `SHA256SUMS` file. v1.1.0:
 
 | File | Clock | Hashrate | Fmax | Setup slack |
 |---|---|---|---|---|
-| `duco_2lane_50mhz_10digit.fs` | 50 MHz | 100.0 MH/s | 84.84 MHz | +8.213 ns |
-| `duco_2lane_100mhz_10digit.fs` | 100 MHz | 200.3 MH/s | 100.59 MHz | +0.059 ns |
-| `duco_2lane_125mhz_10digit.fs` | 125 MHz | 250.2 MH/s | 125.49 MHz | +0.031 ns |
+| `duco_2lane_50mhz_10digit.fs` | 50 MHz | 100.0 MH/s | 74.49 MHz | +6.576 ns |
+| `duco_2lane_100mhz_10digit.fs` | 100 MHz | 200.3 MH/s | 105.58 MHz | +0.529 ns |
+| `duco_2lane_125mhz_10digit.fs` | 125 MHz | 250.2 MH/s | 125.05 MHz | +0.003 ns |
 
 Start with 50 MHz if the board has no cooling. Load one into SRAM, without flashing it:
 
