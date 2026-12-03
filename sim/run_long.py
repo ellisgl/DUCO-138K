@@ -4,7 +4,7 @@ here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(here)
 sys.path.insert(0, root + "/host")
 from sha1_ref import a76, digest, target_a76
 src = [here + "/tb_long.v", here + "/sdpb_sim.v"] + [f"{root}/rtl/{f}.v" for f in
-       ("vdelay", "sha1_stage", "bin2bcd", "sha1_front", "sha1_lane", "duco_core")]
+       ("vdelay", "sha1_stage", "sha1_front", "sha1_lane", "duco_core")]
 
 def run(c):
     n, length, first = c

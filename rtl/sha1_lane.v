@@ -3,7 +3,7 @@
 // Time 10 is the input of round 10. Every vn word and this lane's constants are
 // registered on arrival, which splits the long route from the shared front to a
 // lane placed far from it. The front therefore runs one clock ahead: it samples
-// n at time 9 - 39; a76 is valid at 76, hit at 78 -> LAT = 108.
+// the decimal counter at time 9 - 3; a76 is valid at 76, hit at 78 -> LAT = 72.
 module sha1_lane (
     input  wire             clk,
     input  wire [31:0]      target,        // required a76

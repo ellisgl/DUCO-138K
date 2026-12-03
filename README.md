@@ -5,8 +5,8 @@ Fully unrolled Duino-Coin (DUCO-S1) miner for the Sipeed Tang Console 138K
 find `n` in `0..100*diff` with `SHA1(last_hash + decimal(n)) == expected_hash`.
 
 Default build: 2 lanes at 125 MHz, one nonce per clock per lane: 250.3 MH/s measured.
-Nonces up to 10 digits (difficulty below 100 million). 59.1k registers (43%), 55% CLS,
-no block RAM. Fmax 125.49 MHz: almost no timing margin. `MHZ=100` gives 200 MH/s and
+Nonces up to 10 digits (difficulty below 100 million). 57.8k registers (42%), 54% CLS,
+no block RAM. Fmax 125.05 MHz: almost no timing margin. `MHZ=100` gives 200 MH/s and
 `MHZ=50` gives 100 MH/s; both are tested too (see [Releases](#releases)).
 
 **Cooling:** this switches more registers than 138k-miner, which got very hot at
@@ -165,8 +165,10 @@ flowchart TD
 - Look-ahead rounds: one 32-bit carry chain per register.
 - Early exit: `H4 = IV4 + rotl30(a76)`, so rounds 76-79 are not built. Hits match
   32 bits; the host checks the full digest.
-- `n` is converted to decimal by a 34-stage double-dabble pipeline. The core walks
-  digit counts 1..10, so one job covers every nonce below 10^10, in order.
+- Nonces are counted directly in decimal: a 10-digit counter steps by `LANES` each
+  clock, with registered "lower digits are all 9" flags for the carry. A binary
+  counter alongside it only works out the nonce of a hit. The core walks digit counts
+  1..10, so one job covers every nonce below 10^10, in order.
 - Shared schedule (AsicBoost idea): the two lanes' nonces differ only in bit 0 of the
   last digit, so their schedules differ by a constant. One `V` pipeline feeds both
   lanes, and each lane has its own `C`. `LANES` must be 1 or 2.

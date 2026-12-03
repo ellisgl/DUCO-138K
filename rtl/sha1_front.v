@@ -1,39 +1,29 @@
 // Shared by all lanes: nonce -> decimal digits -> variable schedule V[t].
 //
 // The schedule is linear over XOR, so W = V ^ C: V holds only the digit nibbles
-// of the lane 0 nonce (base + n*N, always even for N = 2), C everything else.
+// of the lane 0 nonce (always even for N = 2), C everything else.
 // Lane 1 differs from lane 0 only in bit 0 of the last digit, so its schedule
 // is the same V with different constants: V is built once (AsicBoost idea).
 //
 // vn[t] (at [32*(75-t) +: 32]) is the D input of the V[t] register; lanes XOR
-// their own C into it. n is sampled 38 clocks before V10..V12 are valid.
+// their own C into it. bcd (the lane 0 nonce as 10 decimal digits, from the
+// core's decimal counter) is sampled 2 clocks before V10..V12 are valid.
 module sha1_front #(
     parameter integer N = 1,
     parameter integer BRAM_MIN = 1000
 ) (
     input  wire             clk,
-    input  wire [33:0]      n,
-    input  wire [33:0]      base,
+    input  wire [39:0]      bcd,           // digit 0 in [3:0]
     input  wire [3:0]       len,
     output wire [66*32-1:0] vn
 );
     generate if (N != 1 && N != 2) begin : g_bad
         N_MUST_BE_1_OR_2 err ();        // last-digit pairing needs N = 1 or 2
     end endgenerate
-    // ---- nonce -> decimal digits, left-aligned in the message
-    reg [33:0] badd = 0, m = 0, x = 0;
-    reg [3:0]  len_r = 0;
-    always @(posedge clk) begin
-        badd  <= base;
-        len_r <= len;
-        m     <= n * N;
-        x     <= m + badd;
-    end
-    wire [39:0] bcd;
-    bin2bcd u_bcd (.clk(clk), .bin(x), .bcd(bcd));
+    // ---- decimal digits, left-aligned in the message
     reg [39:0] dig = 0, dig2 = 0;      // dig[39:36] = first character
     always @(posedge clk) begin
-        case (len_r)
+        case (len)
             4'd1: dig <= {bcd[3:0], 36'd0};
             4'd2: dig <= {bcd[7:0], 32'd0};
             4'd3: dig <= {bcd[11:0], 28'd0};

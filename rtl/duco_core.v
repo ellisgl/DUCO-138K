@@ -23,7 +23,7 @@ module duco_core #(
     output reg          busy,
     output reg          done
 );
-    localparam integer LAT = 108;      // n sampled -> hit (see sha1_lane)
+    localparam integer LAT = 72;       // n sampled -> hit (see sha1_lane)
     localparam [31:0]  K0  = 32'h5A827999;
 
     function [63:0] pow10; input integer e; integer i;      // 9e9 needs > 32 bits
@@ -34,6 +34,12 @@ module duco_core #(
     endfunction
     function [63:0] last_of; input integer l;       // ceil(count / N) - 1
         last_of = (((l <= 1) ? 64'd10 : 64'd9 * pow10(l - 1)) + N - 1) / N - 64'd1;
+    endfunction
+    function [39:0] bcd_of; input [63:0] v; integer i; reg [63:0] x;
+        begin
+            x = v; bcd_of = 40'd0;
+            for (i = 0; i < 10; i = i + 1) begin bcd_of[4*i +: 4] = x % 64'd10; x = x / 64'd10; end
+        end
     endfunction
 
     localparam [2:0] IDLE = 0, PRE = 1, FILL = 2, SETTLE = 3, RUN = 4, DRAIN = 5, SETTLEN = 6;
@@ -85,10 +91,39 @@ module duco_core #(
     reg  [33:0] lm1 = 0;
     reg  [LAT-1:0] vp = 0;
     integer i;
+
+    // ---- the lane 0 nonce in decimal: counts with n_ctr, N per clock.
+    // bc_start[l] is the first nonce of an l-digit range (elaboration-time).
+    wire [39:0] bc_start [1:10];
+    generate for (gl = 1; gl <= 10; gl = gl + 1) begin : bs
+        localparam [39:0] S = bcd_of(base_of(gl) + {30'd0, FIRST_N} * N);
+        assign bc_start[gl] = S;
+    end endgenerate
+    reg  [39:0] bc = 0, bstart = 0;
+    reg  [9:1]  nines = 0;                 // digits 1..i are all 9 (one clock late:
+                                           // carries are at least 10/N clocks apart)
+    wire        c0 = bc[3:0] >= 4'(10 - N);
+    reg  [39:0] bc_next;
+    integer di;
+    always @(*) begin
+        bc_next = bc;
+        bc_next[3:0] = c0 ? bc[3:0] + 4'(N) - 4'd10 : bc[3:0] + 4'(N);
+        for (di = 1; di < 10; di = di + 1)
+            if (c0 && (di == 1 || nines[di - 1]))
+                bc_next[4*di +: 4] = (bc[4*di +: 4] == 4'd9) ? 4'd0 : bc[4*di +: 4] + 4'd1;
+    end
+    reg all9;
+    always @(posedge clk) begin
+        all9 = 1'b1;
+        for (di = 1; di < 10; di = di + 1) begin
+            all9 = all9 && (bc[4*di +: 4] == 4'd9);
+            nines[di] <= all9;
+        end
+    end
     always @(posedge clk) begin
         base <= 0; last_n <= 0;
         for (i = 1; i <= 10; i = i + 1)
-            if (len == i) begin base <= base_of(i); last_n <= last_of(i); end
+            if (len == i) begin base <= base_of(i); last_n <= last_of(i); bstart <= bc_start[i]; end
         tm <= tmpl(len);
         dm <= 96'd0;
         for (i = 1; i <= 10; i = i + 1) if (len == i) dm[96 - 8*i] <= 1'b1;
@@ -129,14 +164,17 @@ module duco_core #(
         SETTLE: begin
             k <= k + 8'd1;
             n_ctr <= FIRST_N;
+            bc    <= bstart;
             if (k == 8) begin st <= RUN; issue <= 1'b1; end
         end
         RUN: begin
             n_ctr <= n_ctr + 34'd1;
+            bc    <= bc_next;
             if (is_last) begin issue <= 1'b0; st <= DRAIN; k <= 0; end
         end
         DRAIN: begin
             n_ctr <= n_ctr + 34'd1;
+            bc    <= bc_next;
             k <= k + 8'd1;
             if (k == LAT + 8) begin
                 k <= 0;
@@ -167,7 +205,7 @@ module duco_core #(
     // ---- lanes
     wire [N-1:0] hit;
     wire [66*32-1:0] vn;
-    sha1_front #(.N(N), .BRAM_MIN(BRAM_MIN)) u_front (.clk(clk), .n(n_ctr), .base(base), .len(len), .vn(vn));
+    sha1_front #(.N(N), .BRAM_MIN(BRAM_MIN)) u_front (.clk(clk), .bcd(bc), .len(len), .vn(vn));
     generate for (gi = 0; gi < N; gi = gi + 1) begin : lane
         sha1_lane u (
             .clk(clk), .target(tgt),
