@@ -1,43 +1,71 @@
 // Rounds 10..75 of one lane: one nonce per clock.
 //
-// Time 10 is the input of round 10. Every vn word and this lane's constants are
-// registered on arrival, which splits the long route from the shared front to a
-// lane placed far from it. The front therefore runs one clock ahead: it samples
-// the decimal counter at time 9 - 3; a76 is valid at 76, hit at 78 -> LAT = 72.
-module sha1_lane (
+// Time 10 is the input of round 10. W[t] = V[t] ^ C[t]. C is static while
+// hashing. V[t] is a fixed XOR of at most 11 digit bits of the nonce at this
+// round, taken from the digit pipeline (see sha1_front). W[t] is registered once
+// and goes straight into the g adder of round t-2. Bits of V[t] that no digit
+// reaches are not registered at all: W there is just C.
+// The digits (dg stage 0) are valid at time 8; a76 at 76, hit at 78.
+module sha1_lane #(parameter integer S = 65) (
     input  wire             clk,
     input  wire [31:0]      target,        // required a76
-    input  wire [31:0]      a10, a9, a8, zc, gc,
-    input  wire [66*32-1:0] vn,            // next V[t] at [32*(75-t) +: 32]
-    input  wire [66*32-1:0] cw,            // this lane's C[t], same layout
+    input  wire [31:0]      a10, a9, a8, zc, e11,
+    input  wire [S*40-1:0]  dg,            // digits delayed s clocks at [40*s +: 40]
+    input  wire [66*32-1:0] cw,            // C[t] at [32*(75-t) +: 32]
     output reg              hit
 );
-    function [31:0] kt; input integer t;
-        kt = (t < 20) ? 32'h5A827999 : (t < 40) ? 32'h6ED9EBA1 :
-             (t < 60) ? 32'h8F1BBCDC : 32'hCA62C1D6;
+    // V[t] of a message that is all zero except bit 0 of word s
+    function [31:0] resp; input integer s; input integer t;
+        reg [32*76-1:0] w; reg [31:0] x; integer i;
+        begin
+            w = 0; w[32*s +: 32] = 32'd1;
+            for (i = 16; i <= t; i = i + 1) begin
+                x = w[32*(i-3) +: 32] ^ w[32*(i-8) +: 32] ^ w[32*(i-14) +: 32] ^ w[32*(i-16) +: 32];
+                w[32*i +: 32] = {x[30:0], x[31]};
+            end
+            resp = w[32*t +: 32];
+        end
     endfunction
-    genvar t;
-    reg  [66*32-1:0] vr = 0, cr = 0;       // local copies (cr is static while hashing)
-    always @(posedge clk) begin
-        vr <= vn;
-        cr <= cw;
-    end
+    // The expansion commutes with rotation, so word x at index s contributes
+    // the XOR of x rotated left by every set bit of resp(s, t).
+    function [31:0] conv; input [31:0] a; input [31:0] x;
+        reg [63:0] xx; integer j;
+        begin
+            xx = {x, x}; conv = 32'd0;
+            for (j = 0; j < 32; j = j + 1) if (a[j]) conv = conv ^ xx[63 - j -: 32];
+        end
+    endfunction
+    function [31:0] reach; input [31:0] a; input [31:0] m;     // bits conv can set
+        reg [63:0] mm; integer j;
+        begin
+            mm = {m, m}; reach = 32'd0;
+            for (j = 0; j < 32; j = j + 1) if (a[j]) reach = reach | mm[63 - j -: 32];
+        end
+    endfunction
+
+    genvar t, i;
     wire [31:0] wf [10:75];                // W[t] = V[t] ^ C[t]
-    wire [31:0] kw [12:75];                // K + W
     generate
         for (t = 10; t <= 75; t = t + 1) begin : gen
-            if (t >= 13 && t <= 17) begin : cst
-                assign wf[t] = cr[32*(75-t) +: 32];
-            end else begin : dyn
-                reg [31:0] qf = 0;
-                always @(posedge clk) qf <= vr[32*(75-t) +: 32] ^ cr[32*(75-t) +: 32];
-                assign wf[t] = qf;
+            // W[10], W[11] are needed at time 9, W[t] at time t-2
+            localparam integer SI = (t <= 11) ? 0 : t - 11;
+            localparam [31:0] A0 = resp(10, t), A1 = resp(11, t), A2 = resp(12, t);
+            localparam [31:0] LIVE = reach(A0, 32'h0F0F0F0F) | reach(A1, 32'h0F0F0F0F)
+                                   | reach(A2, 32'h0F0F0000);
+            wire [39:0] d = dg[40*SI +: 40];
+            wire [31:0] v = conv(A0, {4'd0, d[39:36], 4'd0, d[35:32], 4'd0, d[31:28], 4'd0, d[27:24]})
+                          ^ conv(A1, {4'd0, d[23:20], 4'd0, d[19:16], 4'd0, d[15:12], 4'd0, d[11:8]})
+                          ^ conv(A2, {4'd0, d[7:4],   4'd0, d[3:0],   16'd0});
+            wire [31:0] c = cw[32*(75-t) +: 32];
+            for (i = 0; i < 32; i = i + 1) begin : b
+                if (LIVE[i]) begin : dyn
+                    reg q = 1'b0;
+                    always @(posedge clk) q <= v[i] ^ c[i];
+                    assign wf[t][i] = q;
+                end else begin : cst
+                    assign wf[t][i] = c[i];
+                end
             end
-        end
-        for (t = 12; t <= 75; t = t + 1) begin : gkw
-            reg [31:0] q = 0;
-            always @(posedge clk) q <= wf[t] + kt(t);
-            assign kw[t] = q;
         end
     endgenerate
 
@@ -46,7 +74,7 @@ module sha1_lane (
     reg  [31:0] z10 = 0, g11 = 0;
     always @(posedge clk) begin
         z10 <= zc + wf[10];
-        g11 <= gc + wf[11];
+        g11 <= e11 + wf[11];
     end
     assign sa[10] = a10;
     assign sb[10] = a9;
@@ -55,11 +83,11 @@ module sha1_lane (
     assign sg[10] = g11;
     generate
         for (t = 10; t <= 75; t = t + 1) begin : r
-            wire [31:0] k2;
-            if (t <= 73) begin : gk assign k2 = kw[t+2]; end
-            else         begin : gz assign k2 = 32'd0;   end
+            wire [31:0] w2;
+            if (t <= 73) begin : gw assign w2 = wf[t+2]; end
+            else         begin : gz assign w2 = 32'd0;   end
             sha1_stage #(.R(t)) u (
-                .clk(clk), .a(sa[t]), .b(sb[t]), .c(sc[t]), .z(sz[t]), .g(sg[t]), .kw(k2),
+                .clk(clk), .a(sa[t]), .b(sb[t]), .c(sc[t]), .z(sz[t]), .g(sg[t]), .w(w2),
                 .ao(sa[t+1]), .bo(sb[t+1]), .co(sc[t+1]), .zo(sz[t+1]), .go(sg[t+1]));
         end
     endgenerate

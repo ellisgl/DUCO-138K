@@ -2,15 +2,13 @@
     "name": "duco-138k",
     "top": "duco_top",
     "includedFiles": [
-        "vdelay.v",
         "sha1_stage.v",
         "sha1_front.v",
         "sha1_lane.v",
         "duco_core.v",
         "uart.v",
         "miner_pll.v",
-        "duco_top.v",
-        "../sim/sdpb_sim.v"
+        "duco_top.v"
     ],
     "constraintsFile": "../constraints/tc138k.cst"
 }

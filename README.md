@@ -5,13 +5,15 @@ Fully unrolled Duino-Coin (DUCO-S1) miner for the Sipeed Tang Console 138K
 find `n` in `0..100*diff` with `SHA1(last_hash + decimal(n)) == expected_hash`.
 
 Default build: 2 lanes at 125 MHz, one nonce per clock per lane: 250.3 MH/s measured.
-Nonces up to 10 digits (difficulty below 100 million). 57.8k registers (42%), 54% CLS,
-no block RAM. Fmax 125.05 MHz: almost no timing margin. `MHZ=100` gives 200 MH/s and
-`MHZ=50` gives 100 MH/s; both are tested too (see [Releases](#releases)).
+Nonces up to 10 digits (difficulty below 100 million). 30.4k registers (22%), 33% CLS,
+no block RAM. Fmax 127.74 MHz. `MHZ=100` gives 200 MH/s and `MHZ=50` gives 100 MH/s.
+The [release](#releases) bitstreams are v1.1.0, from before the schedule logic was
+reduced: same speed, about twice the registers.
 
-**Cooling:** this switches more registers than 138k-miner, which got very hot at
-100 MHz without a heatsink. Don't mine for long uncooled; `make build LANES=1` is the
-lighter option. The core stops switching between jobs. The client stops after
+**Cooling:** 138k-miner, about twice this size, got very hot at 100 MHz without a
+heatsink. This design's temperature at 125 MHz has not been measured, so watch it on
+long uncooled runs; `make build MHZ=50` or `LANES=1` are the lighter options.
+The core stops switching between jobs. The client stops after
 three missed solvable jobs in a row (a sign of overheating) and on jobs above the
 board's digit limit.
 
@@ -101,8 +103,8 @@ python3 host/duco_miner.py /dev/ttyUSB1 --selftest   # or --bench
 Build options: `MHZ` = 50, 100 or 125 (sets the PLL divider and the timing
 constraint), `LANES` = 1 or 2, `DIGITS` = 9 or 10. A successful build is also saved
 as `build/duco_<LANES>lane_<MHZ>mhz_<DIGITS>digit.fs`; an older file with that name
-is kept, renamed with its date. Check the timing report before loading: the 100 and
-125 MHz builds have almost no margin.
+is kept, renamed with its date. Check timing (`make timing`) before loading: the
+125 MHz build has little margin.
 
 Build logs (`build/gowin.log`) have the wall-clock time and the time since the build
 started on every line. `make build` deletes the old bitstream first, so a failed
@@ -161,17 +163,21 @@ flowchart TD
 
 - Rounds 0-9 depend only on `last_hash`: run once per job by a sequential unit.
 - The schedule is linear over XOR, so `W = V ^ C`. `C` (text, padding, length) is
-  computed once per digit count; only `V` (the digit nibbles) is pipelined.
-- Look-ahead rounds: one 32-bit carry chain per register.
+  computed once per digit count and shared by both lanes.
+- `V` depends only on the nonce's digits, and SHA-1's expansion diffuses slowly:
+  every bit of `V` is the XOR of at most 11 of the 40 digit bits (3 on average).
+  So no 16-word schedule window is pipelined: only the digits travel, 40 bits per
+  round, and each lane XORs the digit bits it needs into `C`.
+- Look-ahead rounds: one 32-bit carry chain per register. The round constant `K` is
+  added carry-save in the LUT level that computes `f`, so there is no `K + W` adder.
 - Early exit: `H4 = IV4 + rotl30(a76)`, so rounds 76-79 are not built. Hits match
   32 bits; the host checks the full digest.
 - Nonces are counted directly in decimal: a 10-digit counter steps by `LANES` each
   clock, with registered "lower digits are all 9" flags for the carry. A binary
   counter alongside it only works out the nonce of a hit. The core walks digit counts
   1..10, so one job covers every nonce below 10^10, in order.
-- Shared schedule (AsicBoost idea): the two lanes' nonces differ only in bit 0 of the
-  last digit, so their schedules differ by a constant. One `V` pipeline feeds both
-  lanes, and each lane has its own `C`. `LANES` must be 1 or 2.
+- The two lanes' nonces differ only in bit 0 of the last digit, so they share the
+  digit pipeline except for that bit column. `LANES` must be 1 or 2.
 - `syn_preserve` on the stage registers stops synthesis retiming the final rounds
   into two adders per clock.
 

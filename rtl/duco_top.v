@@ -11,8 +11,7 @@ module duco_top #(
     parameter integer PLL_ODIV = 8,
     parameter integer CLK_HZ   = USE_PLL ? 50_000_000 * PLL_MDIV / PLL_ODIV : 50_000_000,
     parameter integer BAUD     = 115_200,
-    parameter integer N        = 1,         // lanes, 1..8
-    parameter integer BRAM_MIN = 1000,
+    parameter integer N        = 1,         // lanes: 1 or 2
     parameter integer MAXLEN   = 10
 ) (
     input  wire       sys_clk,
@@ -69,7 +68,7 @@ module duco_top #(
     wire          found, busy, done;
     wire [39:0]   found_base;
     wire [N-1:0]  found_mask;
-    duco_core #(.N(N), .BRAM_MIN(BRAM_MIN), .MAXLEN(MAXLEN)) u_core (
+    duco_core #(.N(N), .MAXLEN(MAXLEN)) u_core (
         .clk(clk), .rst(rst), .job_load(job_load), .abort(abort),
         .last_hash(job_sh[351:32]), .target(job_sh[31:0]),
         .found(found), .found_base(found_base), .found_mask(found_mask),

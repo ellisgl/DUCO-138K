@@ -1,20 +1,17 @@
 `timescale 1ns/1ps
 // Every in-range a76 is checked against the Python model for each digit
 // count, plus hit reporting, replacing a job mid-flight, and abort.
-// run_core.sh sets NL (lanes) and BM (BRAM_MIN); defaults let editors lint it alone.
+// run_core.sh sets NL (lanes); the default lets editors lint it alone.
 `ifndef NL
 `define NL 2
 `endif
-`ifndef BM
-`define BM 1000
-`endif
 module tb_core;
-    parameter integer N = `NL, BRAM_MIN = `BM, MAXLEN = 4;
+    parameter integer N = `NL, MAXLEN = 4;
     reg clk = 0; always #5 clk = ~clk;
     reg rst = 1, load = 0, abort = 0;
     reg [319:0] lh; reg [31:0] target;
     wire found, busy, done; wire [39:0] fb; wire [N-1:0] fm;
-    duco_core #(.N(N), .BRAM_MIN(BRAM_MIN), .MAXLEN(MAXLEN)) dut (
+    duco_core #(.N(N), .MAXLEN(MAXLEN)) dut (
         .clk(clk), .rst(rst), .job_load(load), .abort(abort), .last_hash(lh), .target(target),
         .found(found), .found_base(fb), .found_mask(fm), .busy(busy), .done(done));
     reg [351:0] jobs [0:1];
@@ -66,7 +63,7 @@ module tb_core;
         start(1); repeat (400) @(negedge clk); abort = 1; @(negedge clk); abort = 0;
         repeat (3000) @(negedge clk);
         if (busy || done || hits != 0) begin errors = errors + 1; $display("abort failed"); end
-        $display("N=%0d BRAM_MIN=%0d checked=%0d errors=%0d %s", N, BRAM_MIN, checked, errors,
+        $display("N=%0d checked=%0d errors=%0d %s", N, checked, errors,
                  (errors == 0 && checked > 20000) ? "PASS" : "FAIL");
         $finish;
     end

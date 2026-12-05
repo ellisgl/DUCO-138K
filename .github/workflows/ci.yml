@@ -33,11 +33,9 @@ jobs:
       matrix:
         include:
           - name: core, 1 lane
-            run: make vectors && sim/run_core.sh 1 1000
+            run: make vectors && sim/run_core.sh 1
           - name: core, 2 lanes
-            run: make vectors && sim/run_core.sh 2 1000
-          - name: core, 2 lanes, block RAM delays
-            run: make vectors && sim/run_core.sh 2 5
+            run: make vectors && sim/run_core.sh 2
           - name: 5-10 digit windows
             run: python3 sim/run_long.py
           - name: UART top level
