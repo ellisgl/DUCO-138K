@@ -9,9 +9,9 @@ Nonces up to 10 digits (difficulty below 100 million). 30.4k registers (22%), 33
 no block RAM. Fmax 127.74 MHz. `MHZ=100` gives 200 MH/s and `MHZ=50` gives 100 MH/s;
 all three are tested (see [Releases](#releases)).
 
-**Cooling:** 138k-miner, about twice this size, got very hot at 100 MHz without a
-heatsink. This design's temperature at 125 MHz has not been measured, so watch it on
-long uncooled runs; `make build MHZ=50` or `LANES=1` are the lighter options.
+**Cooling:** without a heatsink, the FPGA gets hot after 15 minutes of mining with the
+125 MHz build: hot to the touch, but not enough to burn (judged by hand, not measured).
+For long runs, fit a heatsink or use a lighter build: `make build MHZ=50` or `LANES=1`.
 The core stops switching between jobs. The client stops after
 three missed solvable jobs in a row (a sign of overheating) and on jobs above the
 board's digit limit.
