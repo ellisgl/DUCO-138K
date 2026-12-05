@@ -6,9 +6,8 @@ find `n` in `0..100*diff` with `SHA1(last_hash + decimal(n)) == expected_hash`.
 
 Default build: 2 lanes at 125 MHz, one nonce per clock per lane: 250.3 MH/s measured.
 Nonces up to 10 digits (difficulty below 100 million). 30.4k registers (22%), 33% CLS,
-no block RAM. Fmax 127.74 MHz. `MHZ=100` gives 200 MH/s and `MHZ=50` gives 100 MH/s.
-The [release](#releases) bitstreams are v1.1.0, from before the schedule logic was
-reduced: same speed, about twice the registers.
+no block RAM. Fmax 127.74 MHz. `MHZ=100` gives 200 MH/s and `MHZ=50` gives 100 MH/s;
+all three are tested (see [Releases](#releases)).
 
 **Cooling:** 138k-miner, about twice this size, got very hot at 100 MHz without a
 heatsink. This design's temperature at 125 MHz has not been measured, so watch it on
@@ -61,13 +60,13 @@ so it does not show up in `ps`.
 ## Releases
 
 Each [GitHub release](https://github.com/ellisgl/DUCO-138K/releases) has ready-built
-bitstreams (2 lanes, 10 digits) with a `SHA256SUMS` file. v1.1.0:
+bitstreams (2 lanes, 10 digits) with a `SHA256SUMS` file. v1.2.0:
 
 | File | Clock | Hashrate | Fmax | Setup slack |
 |---|---|---|---|---|
-| `duco_2lane_50mhz_10digit.fs` | 50 MHz | 100.0 MH/s | 74.49 MHz | +6.576 ns |
-| `duco_2lane_100mhz_10digit.fs` | 100 MHz | 200.3 MH/s | 105.58 MHz | +0.529 ns |
-| `duco_2lane_125mhz_10digit.fs` | 125 MHz | 250.2 MH/s | 125.05 MHz | +0.003 ns |
+| `duco_2lane_50mhz_10digit.fs` | 50 MHz | 100.0 MH/s | 116.74 MHz | +11.434 ns |
+| `duco_2lane_100mhz_10digit.fs` | 100 MHz | 200.3 MH/s | 104.34 MHz | +0.416 ns |
+| `duco_2lane_125mhz_10digit.fs` | 125 MHz | 250.3 MH/s | 127.74 MHz | +0.171 ns |
 
 Start with 50 MHz if the board has no cooling. Load one into SRAM, without flashing it:
 
